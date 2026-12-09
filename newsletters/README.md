@@ -14,28 +14,50 @@ Each folder is one newsletter, fully described by five reviewable files and noth
 Secrets live once, in `.env.demo.base` (gitignored): API keys, the staging WordPress
 credentials, Supabase. `demo.sh` appends a demo's `env.overrides` to it.
 
-## In the public release
+## What ships, and keeping your own newsletter private
 
-Only `example/` ships publicly: a weekday tech digest made with `wayr onboard example
---from tech-links`, the starting point for your own. The demo newsletters below and the
-production `wayrtoday/` are the author's own editorial files and are excluded from the
-export by `.gitattributes` (`export-ignore`). `./demo.sh example check`, `prework`,
-`preview` work on it like on any other.
+Only `example/` is in the repository: a weekday tech digest, the starting point for
+your own (`wayr onboard <slug> --from example`, below). Everything else under
+`newsletters/` is **gitignored**, so the folder you make is never committed to a
+public fork by accident. That folder is your editorial work (sources, what your
+readers care about, your voice) and holds no secrets. Keys always live in gitignored
+`.env*` files and, in production, in the Modal secret (`scripts/modal_secret.py`).
 
-## The demos
+Three ways to keep it:
 
-| name | shape | shows |
-|---|---|---|
-| `wayr-daily` | daily digest from the WAYR news pipeline's own pool | a customer who already runs the news pipeline — no second discovery; `import` instead of `prework` |
-| `ai-daily` | conversational AI daily: lead, quick hits, deep dive, one-liners, treats | a voice guide that describes a manner (never lines), placeholders the editor owns, brand sources |
-| `tech-links` | terse link digest: five fixed sections, "(N minute read)", no intro, no commentary | many sources, category routing, structure as data (`intro: false`, `commentary: false`) |
-| `austin-local` | weekly local: "7 things to know" + headlines of the week | general local-news feeds filtered to a city beat; the case for the `page` adapter |
-| `own-site` | weekly best-of from one first-party feed | the smallest setup: one source, classification off, criteria alone curate |
-| **`wayrtoday`** | **production** — wayrtoday.com's daily digest, published (not drafted) to cms.wayrtoday.com by the Modal deployment in the `wayr` workspace, then emailed to the site's confirmed subscribers via Resend (`NEWSLETTER_MAILER=resend-direct`, configured in `.env.usa`) | the same folder shape runs the real site; `demo.sh wayrtoday` runs it locally against the staging base with the mailer off |
-| `nyc-local` | weekly city, the Austin shape re-onboarded for New York | `wayr onboard nyc-local --from austin-local --answers …` end to end; 12 checked feeds; a voice drawn from the city's own newsrooms |
+1. **On your machine only.** Nothing to set up; back it up yourself.
+2. **Committed in your fork.** Add `!newsletters/<slug>/` to `.gitignore`. Anyone who
+   can read the fork can read it.
+3. **In a private repository laid over your clone.** This is how wayrtoday.com runs its
+   production config, its demos and its evaluation data. A bare repository uses the
+   clone as its working tree and tracks only your private paths, so the files sit
+   exactly where the code expects them and nothing is copied back and forth:
 
-All five ship drafts to **staging.wayrtoday.com** under their own `Newsletter - …`
-category. Nothing is ever published or sent.
+   ```bash
+   # once, from the root of your clone
+   git init --bare -b main ../my-newsletter-private.git
+   pgit() { git --git-dir=../my-newsletter-private.git --work-tree=. "$@"; }   # add to your shell rc
+   pgit config status.showUntrackedFiles no      # it tracks a few paths, not the whole tree
+   pgit add -f newsletters/<slug>                # -f: this repo's .gitignore hides the path
+   pgit commit -m "My newsletter"
+   pgit remote add origin <your private repo URL> && pgit push -u origin main
+
+   # on another machine, after cloning this repo
+   git clone --bare <your private repo URL> ../my-newsletter-private.git
+   pgit config status.showUntrackedFiles no && pgit checkout
+   ```
+
+   `git status` shows the code; `pgit status` shows your files. New private files need
+   `pgit add -f`. The same repository can carry evaluation fixtures
+   (`wayr/evaluation/*/test_cases.json`, `history.json`), which are gitignored too.
+
+Use real files, not symlinks: `deploy.sh` uploads `newsletters/` from disk into the
+Modal image, and Modal does not follow a symlinked folder.
+
+The other names in this guide and in `demo.sh` (`wayr-daily`, `ai-daily`, `tech-links`,
+`austin-local`, `own-site`, `nyc-local`) and the production `wayrtoday` are the
+author's own folders, kept the third way. [docs/demo-guide.md](../docs/demo-guide.md)
+describes what each one demonstrates.
 
 ## Running one
 

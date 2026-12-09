@@ -84,5 +84,17 @@ __pycache__/modal_*
 !.env.demo.base.example
 log.txt
 
-# Research corpus: private (scripts/newsletter_corpus.example.csv shows the format)
+# ---- Your own newsletter config and data stay out of this public repo ----
+# Only the README and example/ ship. A folder made by `wayr onboard <slug>` is
+# yours: keep it untracked, in a private repo (newsletters/README.md), or
+# commit it in your fork by adding `!newsletters/<slug>/` below.
+newsletters/*
+!newsletters/README.md
+!newsletters/example/
+# Evaluation fixtures are a site's own labelled data: the evaluators ship, the
+# data does not (wayr/evaluation/README.md).
+wayr/evaluation/**/test_cases*.json
+wayr/evaluation/**/history.json
+wayr/evaluation/**/runs/
+# Research corpus (scripts/newsletter_corpus.example.csv shows the format)
 scripts/newsletter_corpus.csv

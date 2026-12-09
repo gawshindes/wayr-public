@@ -30,10 +30,10 @@ poetry run wayr reset --newsletter --yes --env-file .env.newsletter     # cold s
 poetry run wayr import-pool --days 7 --env-file .env.newsletter          # seed the pool from Supabase (newsletter over an existing news deployment)
 
 # Demo newsletters: newsletters/<name>/ holds a newsletter's five files; secrets live once in .env.demo.base
-./demo.sh example env|check|prework|plan|dump|preview|draft|day|reset   # names: example (public); private: wayr-daily ai-daily tech-links austin-local own-site nyc-local
+./demo.sh example env|check|prework|plan|dump|preview|draft|day|reset   # names: example (in the repo); every other newsletters/ folder is gitignored, e.g. the author's wayr-daily ai-daily tech-links austin-local own-site nyc-local, kept in a private overlay repo (newsletters/README.md)
 poetry run wayr onboard <slug> --from example [--answers answers.json]   # a new newsletters/<slug>/ from a few answers (prompts for the rest)
 
-# Production newsletter: newsletters/wayrtoday/ is the live config; the Modal secret is built from it (dry run by default)
+# Production newsletter: newsletters/wayrtoday/ is the live config (gitignored; the author's private overlay repo, newsletters/README.md); the Modal secret is built from it (dry run by default)
 WAYR_PIPELINE_MODE=newsletter WAYR_NEWSLETTER_CRON="30 12 * * *" ./deploy.sh prod release   # deploy + secret + connection test, in that order — the one way production changes
 poetry run python scripts/modal_secret.py --env-file .env.usa --newsletter wayrtoday [--apply]   # the secret alone (dry run by default); never upload before deploying
 
@@ -185,7 +185,7 @@ Uses [Modal](https://modal.com/) for serverless execution. Production (wayrtoday
 
 ### Classification Evaluation
 
-`wayr/evaluation/` is organized into per-agent subfolders: `author/`, `proofreader/`, `summary/`, `dedup/`, `classification/`, `industry_classifier/`, `news_classifier/`, `category_classifier/`. Each subfolder contains `eval.py`, `history.json`, and `test_cases.json`. The fixtures and histories are export-ignored (private data of wayrtoday.com); the public release carries only the evaluators and [wayr/evaluation/README.md](wayr/evaluation/README.md). Shared modules (`base_eval.py`, `metrics.py`) stay at the package root. Each of the four classification-family subfolders owns its own copy of the test cases (initially identical, intended to diverge as tests are refined per agent).
+`wayr/evaluation/` is organized into per-agent subfolders: `author/`, `proofreader/`, `summary/`, `dedup/`, `classification/`, `industry_classifier/`, `news_classifier/`, `category_classifier/`. Each subfolder contains `eval.py`, `history.json`, and `test_cases.json`. The fixtures and histories are gitignored (private data of wayrtoday.com, kept in its private overlay repo); the repository carries only the evaluators and [wayr/evaluation/README.md](wayr/evaluation/README.md). Shared modules (`base_eval.py`, `metrics.py`) stay at the package root. Each of the four classification-family subfolders owns its own copy of the test cases (initially identical, intended to diverge as tests are refined per agent).
 
 - `eval-classification` — runs the full industry → news → category chain end-to-end (integration signal).
 - `eval-industry`, `eval-news-type`, `eval-category` — run each classifier in isolation so regressions can be attributed to a single prompt.

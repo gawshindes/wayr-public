@@ -271,7 +271,7 @@ class Settings(BaseSettings):
     newsletter_voice_file: Optional[str] = Field(
         default=None,
         description=(
-            "Path to a markdown voice guide (see newsletters/ai-daily/voice.md). "
+            "Path to a markdown voice guide (see newsletters/example/voice.md). "
             "The per-customer seam for how the newsletter *sounds*, the way "
             "NEWSLETTER_IMPORTANCE_CRITERIA_FILE is the seam for what it *picks*."
         ),

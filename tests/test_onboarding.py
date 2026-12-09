@@ -9,7 +9,7 @@ from wayr.onboarding import CADENCES, Answers, build, next_steps, write
 @pytest.fixture
 def demos(tmp_path):
     """Two throwaway demos, so the tests never read the real newsletters/ folders
-    (the public release ships only newsletters/example)."""
+    (the repository ships only newsletters/example)."""
     root = tmp_path / "newsletters"
     full = root / "tech-links"
     full.mkdir(parents=True)

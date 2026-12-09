@@ -1,7 +1,8 @@
 # Newsletter demo guide
 
-> The named demos in this guide are the author's private editorial folders. The public
-> repository ships `example`, and every command in this guide works with it.
+> The named demos in this guide are the author's own editorial folders, kept out of the
+> repository (see [newsletters/README.md](../newsletters/README.md)). The repository ships
+> `example`, and every command in this guide works with it.
 
 *Written for whoever runs a demo: what the product does today, the five ready-made
 newsletters, and the commands. Nothing here sends email or publishes; every demo ends
