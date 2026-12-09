@@ -79,6 +79,14 @@ class TestRunLog:
         log.record(run(status="preview", end=T0))  # must not advance
         assert log.last_successful_window_end() == T0 - 24 * H
 
+    def test_last_issue_is_the_newest_successful_run(self, tmp_path):
+        log = NewsletterRunLog(str(tmp_path / "runs.json"))
+        assert log.last_success_at() is None
+        log.record(run(created=T0 - 24 * H))
+        log.record(run(created=T0 - 48 * H))  # recorded later, ran earlier
+        log.record(run(status="failed", created=T0))
+        assert log.last_success_at() == T0 - 24 * H
+
     def test_same_day_guard_uses_utc_date_of_the_run(self, tmp_path):
         log = NewsletterRunLog(str(tmp_path / "runs.json"))
         log.record(run(created=T0))

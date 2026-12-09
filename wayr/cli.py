@@ -637,6 +637,8 @@ async def cmd_newsletter(
                     f"id {mail['external_id']}"
                     + (f", {mail['url']}" if mail.get("url") else "")
                 )
+            if results.get("audience_line"):
+                console.print(f"  {results['audience_line']}")
             social = results.get("social")
             if social:
                 posted = [p for p, r in social.items() if r.get("posted")]

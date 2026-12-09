@@ -14,7 +14,12 @@ from wayr.mailers.resend_direct import (
     unsubscribe_url,
 )
 from wayr.models.newsletter import NewsletterIssue
-from wayr.services.subscribers import PAGE, Subscriber, SubscriberList
+from wayr.services.subscribers import (
+    PAGE,
+    AudienceReport,
+    Subscriber,
+    SubscriberList,
+)
 
 SENDER = "WAYR Today <daily@wayr.today>"
 UNSUB = "https://wayrtoday.com/newsletter/unsubscribe?token={token}"
@@ -46,6 +51,9 @@ class FakeList:
 
     def count(self, status="confirmed"):
         return len(self.subs)
+
+    def activity_since(self, since):
+        return AudienceReport(len(self.subs), 1, 2, 0, since)
 
 
 class FakeResend:
@@ -120,7 +128,11 @@ class TestSend:
         assert e0["reply_to"] == "hello@wayr.today"
         link = "https://wayrtoday.com/newsletter/unsubscribe?token=tok-0"
         assert link in e0["html"] and UNSUBSCRIBE_PLACEHOLDER not in e0["html"]
-        assert e0["headers"] == {"List-Unsubscribe": f"<{link}>"}
+        assert e0["headers"] == {
+            "List-Unsubscribe": f"<{link}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+        assert "tags" not in e0  # "tok-0" is not a real subscriber token
         assert "attachments" not in e0
         req = fake.requests[0]
         assert req.headers["Authorization"] == "Bearer re_key"
@@ -128,6 +140,32 @@ class TestSend:
         assert (r.status, r.recipients, r.failed) == ("sent to 5", 5, 0)
         assert r.external_id == "em_1_0"
         assert m.subscribers.reads == 1  # the list is read fresh on every send
+
+    @pytest.mark.asyncio
+    async def test_tags_each_email_with_its_unsubscribe_token(self):
+        token = "3F2B8C1E-9A4D-4E6F-8B7A-1C2D3E4F5A6B"
+        fake = FakeResend((200, "ids", None))
+        await mailer(fake, [Subscriber("a@example.com", token)]).send(
+            issue(), HTML, deliver=True
+        )
+        ((e0,),) = fake.batches()
+        assert e0["tags"] == [{"name": "unsubscribe_token", "value": token.lower()}]
+
+    @pytest.mark.asyncio
+    async def test_test_recipients_get_one_click_headers_but_no_token_tag(self):
+        fake = FakeResend((200, "ids", None))
+        await mailer(fake, test_recipients=["me@example.com"]).send(issue(), HTML)
+        ((e0,),) = fake.batches()
+        assert e0["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+        assert "tags" not in e0
+
+    @pytest.mark.asyncio
+    async def test_audience_report_reads_the_list(self):
+        since = datetime(2026, 12, 8, 12, 30, tzinfo=timezone.utc)
+        report = await mailer(FakeResend((200, "ids", None)), SUBS).audience_report(
+            since
+        )
+        assert report == AudienceReport(5, 1, 2, 0, since)
 
     @pytest.mark.asyncio
     async def test_batches_of_at_most_100_with_distinct_idempotency_keys(self):
@@ -240,6 +278,10 @@ class TestSubscriberList:
             self.filters[col] = val
             return self
 
+        def gt(self, col, val):
+            self.filters[f"{col}>"] = val
+            return self
+
         def order(self, *a, **k):
             return self
 
@@ -260,12 +302,15 @@ class TestSubscriberList:
             return r
 
     class FakeClient:
-        def __init__(self, rows):
+        def __init__(self, rows, events=()):
             self.rows = rows
+            self.events = list(events)
             self.queries = []
 
         def table(self, name):
-            q = TestSubscriberList.FakeQuery(self.rows)
+            rows = self.events if name == "subscriber_events" else self.rows
+            q = TestSubscriberList.FakeQuery(rows)
+            q.table = name
             self.queries.append(q)
             return q
 
@@ -289,3 +334,38 @@ class TestSubscriberList:
     def test_requires_credentials(self):
         with pytest.raises(ValueError):
             SubscriberList("", "")
+
+    def test_activity_since_counts_distinct_subscribers_per_kind(self):
+        events = [
+            {"subscriber_id": 1, "event_type": "unsubscribe"},
+            {"subscriber_id": 2, "event_type": "bounce"},
+            {"subscriber_id": 2, "event_type": "bounce"},  # a second Resend event
+            {"subscriber_id": 3, "event_type": "complaint"},
+            {"subscriber_id": 3, "event_type": "bounce"},
+            {"subscriber_id": 4, "event_type": "something-new"},
+        ]
+        client = self.FakeClient([{"email": "a"}, {"email": "b"}], events)
+        since = datetime(2026, 12, 8, 12, 30, tzinfo=timezone.utc)
+        r = SubscriberList("https://x", "key", client=client).activity_since(since)
+        assert r == AudienceReport(2, 1, 2, 1, since)
+        (events_q,) = [q for q in client.queries if q.table == "subscriber_events"]
+        assert events_q.filters == {"occurred_at>": since.isoformat()}
+        (count_q,) = [q for q in client.queries if q.table == "subscribers"]
+        assert count_q.filters == {"status": "confirmed"}
+
+    def test_activity_since_none_counts_all_time(self):
+        client = self.FakeClient([], [{"subscriber_id": 1, "event_type": "bounce"}])
+        r = SubscriberList("https://x", "key", client=client).activity_since(None)
+        assert (r.bounces, r.since) == (1, None)
+        assert all(q.filters in ({}, {"status": "confirmed"}) for q in client.queries)
+
+
+class TestAudienceReport:
+    def test_line(self):
+        since = datetime(2026, 12, 8, 12, 30, tzinfo=timezone.utc)
+        assert AudienceReport(1234, 3, 1, 0, since).line() == (
+            "Audience: 1,234 confirmed; since the last issue (2026-12-08 12:30 UTC): "
+            "3 unsubscribed, 1 bounced, 0 complained"
+        )
+        assert "all time (no earlier issue)" in AudienceReport(0, 0, 0, 0, None).line()
+        assert AudienceReport(1, 0, 0, 0, since).to_dict()["since"] == since.isoformat()

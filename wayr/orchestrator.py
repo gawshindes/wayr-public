@@ -1578,6 +1578,21 @@ class WAYROrchestrator:
                     results["errors"].append(f"email ({mailer.name}): {e}")
                     logger.error(f"✗ Email failed: {e}")
 
+                # The list's health for the run summary. Read before this run is
+                # recorded, so "last issue" is the previous one. Informational:
+                # a failure here is a warning, never a run error.
+                try:
+                    audience = await mailer.audience_report(
+                        self.run_log.last_success_at()
+                    )
+                except Exception as e:  # noqa: BLE001
+                    audience = None
+                    logger.warning(f"Audience report unavailable: {e}")
+                if audience is not None:
+                    results["audience"] = audience.to_dict()
+                    results["audience_line"] = audience.line()
+                    logger.info(audience.line())
+
             # Share the issue's link. Only a public post is worth sharing: a draft
             # URL 404s for readers. Never fatal; reported like a mail failure.
             if self.social_media_agent is not None:

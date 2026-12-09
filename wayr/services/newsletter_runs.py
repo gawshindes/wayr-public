@@ -139,6 +139,12 @@ class NewsletterRunLog:
         ends = [r["window_end"] for r in self.successes() if r.get("window_end")]
         return _parse(max(ends)) if ends else None
 
+    def last_success_at(self) -> Optional[datetime]:
+        """When the last issue went out: the newest successful run's created_at
+        (stamped after the publish, just before the email is sent)."""
+        stamps = [r["created_at"] for r in self.successes() if r.get("created_at")]
+        return max(_parse(s) for s in stamps) if stamps else None
+
     def has_success_on(self, day: date) -> bool:
         """Same-day guard: did an issue already go out on this UTC date?"""
         for r in self.successes():

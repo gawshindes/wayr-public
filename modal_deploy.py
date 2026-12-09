@@ -351,6 +351,8 @@ async def run_wayr_newsletter(
             volume.commit()
             logger.info(f"Preview written to {path}")
         logger.info(f"Newsletter run: {status}")
+        if results.get("audience_line"):
+            logger.info(results["audience_line"])
         return {
             "status": status,
             "window": [results.get("window_start"), results.get("window_end")],
@@ -361,6 +363,7 @@ async def run_wayr_newsletter(
             "external_id": results.get("external_id"),
             "draft_url": results.get("draft_url"),
             "mail": results.get("mail"),
+            "audience": results.get("audience"),
             "social": results.get("social"),
             "errors": results.get("errors"),
         }
