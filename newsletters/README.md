@@ -28,35 +28,29 @@ Three ways to keep it:
 1. **On your machine only.** Nothing to set up; back it up yourself.
 2. **Committed in your fork.** Add `!newsletters/<slug>/` to `.gitignore`. Anyone who
    can read the fork can read it.
-3. **In a private repository laid over your clone.** This is how wayrtoday.com runs its
-   production config, its demos and its evaluation data. A bare repository uses the
-   clone as its working tree and tracks only your private paths, so the files sit
-   exactly where the code expects them and nothing is copied back and forth:
+3. **In its own private repository.** This is how wayrtoday.com keeps its production
+   config. Make the folder a git repository of its own and push it to a private remote.
+   It stays inside your clone, where the code expects it, and this repository ignores it:
 
    ```bash
-   # once, from the root of your clone
-   git init --bare -b main ../my-newsletter-private.git
-   pgit() { git --git-dir=../my-newsletter-private.git --work-tree=. "$@"; }   # add to your shell rc
-   pgit config status.showUntrackedFiles no      # it tracks a few paths, not the whole tree
-   pgit add -f newsletters/<slug>                # -f: this repo's .gitignore hides the path
-   pgit commit -m "My newsletter"
-   pgit remote add origin <your private repo URL> && pgit push -u origin main
+   cd newsletters/<slug>
+   git init -b main && git add -A && git commit -m "My newsletter"
+   git remote add origin <your private repo URL> && git push -u origin main
 
    # on another machine, after cloning this repo
-   git clone --bare <your private repo URL> ../my-newsletter-private.git
-   pgit config status.showUntrackedFiles no && pgit checkout
+   git clone <your private repo URL> newsletters/<slug>
    ```
 
-   `git status` shows the code; `pgit status` shows your files. New private files need
-   `pgit add -f`. The same repository can carry evaluation fixtures
-   (`wayr/evaluation/*/test_cases.json`, `history.json`), which are gitignored too.
+   Inside that folder, `git` works on your private repository; anywhere else in the
+   clone it works on this one. Before you make the folder a repository, `git` inside it
+   still means this one, so don't commit or push from there until `git init` has run.
 
 Use real files, not symlinks: `deploy.sh` uploads `newsletters/` from disk into the
-Modal image, and Modal does not follow a symlinked folder.
+Modal image (leaving out `.git` folders), and Modal does not follow a symlinked folder.
 
 The other names in this guide and in `demo.sh` (`wayr-daily`, `ai-daily`, `tech-links`,
 `austin-local`, `own-site`, `nyc-local`) and the production `wayrtoday` are the
-author's own folders, kept the third way. [docs/demo-guide.md](../docs/demo-guide.md)
+author's own folders, kept out of this repository. [docs/demo-guide.md](../docs/demo-guide.md)
 describes what each one demonstrates.
 
 ## Running one

@@ -94,7 +94,12 @@ image = (
     # A newsletter's six files (sources, criteria, sections, voice, …) live under
     # newsletters/<name>/ and the secret points at them by path; the container's
     # working directory is /root, so `newsletters/<name>/sources.txt` resolves.
-    .add_local_dir(project_root / "newsletters", remote_path="/root/newsletters")
+    # A newsletter folder may be its own private git repo; its history stays local.
+    .add_local_dir(
+        project_root / "newsletters",
+        remote_path="/root/newsletters",
+        ignore=["**/.git", "**/.git/**"],
+    )
 )
 
 # Configure secrets and volumes based on environment
