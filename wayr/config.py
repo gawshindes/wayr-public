@@ -102,6 +102,10 @@ _ENABLE_FLAGS: dict[str, str] = {
 }
 
 
+class PublisherCredentialsError(ValueError):
+    """A command that publishes ran without the publisher's credentials."""
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
@@ -608,12 +612,13 @@ class Settings(BaseSettings):
             if a.strip()
         ]
 
-    @model_validator(mode="after")
-    def _require_publisher_credentials(self) -> "Settings":
-        """Require the credentials of whichever publisher the mode actually uses.
+    def publisher_credentials_problem(self) -> Optional[str]:
+        """What publishing in this mode needs and is missing, or None.
 
-        WordPress used to be unconditionally required, which made a newsletter-only
-        deployment with no WordPress at all fail validation before anything ran.
+        Not checked at load: check-sources, prework, plan, dump and preview never
+        build a publisher, so a first run needs only an LLM key. Whatever publishes
+        (a draft, news-mode publishing, `wayr test`) calls
+        require_publisher_credentials() before it spends anything.
         """
         required: tuple[tuple[str, object], ...]
         wordpress = (
@@ -643,9 +648,22 @@ class Settings(BaseSettings):
             label = f"PIPELINE_MODE=both requires WordPress and {pub_label} credentials"
 
         missing = [name for name, value in required if not value]
-        if missing:
-            raise ValueError(f"{label}; missing: {', '.join(missing)}")
+        if not missing:
+            return None
+        return (
+            f"{label} to publish; missing: {', '.join(missing)}. "
+            "Preview works without them: check, prework, plan, dump and preview "
+            "(--skip-publishing) need only an LLM key."
+        )
 
+    def require_publisher_credentials(self) -> None:
+        """Raise PublisherCredentialsError if publishing in this mode cannot work."""
+        problem = self.publisher_credentials_problem()
+        if problem:
+            raise PublisherCredentialsError(problem)
+
+    @model_validator(mode="after")
+    def _require_mailer_credentials(self) -> "Settings":
         # The mailer is optional; when one is named, its credentials are not.
         mailer = (self.newsletter_mailer or "none").strip().lower()
         by_mailer = {

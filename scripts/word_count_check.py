@@ -1,16 +1,16 @@
-"""Check word counts of recent articles from WordPress."""
+"""Check word counts of recent articles from WordPress.
+
+    python scripts/word_count_check.py https://your-site.example   # any WordPress site
+    python scripts/word_count_check.py --env-file .env.x           # WORDPRESS_URL from it
+"""
 
 import argparse
+import os
 import re
 import sys
 
 import requests
-
-SITES = {
-    "india": "https://india.wayrtoday.com",
-    "us": "https://wayr.today",
-    "staging": "https://staging.wayrtoday.com",
-}
+from dotenv import dotenv_values
 
 
 def strip_html(html: str) -> str:
@@ -40,7 +40,12 @@ def main():
         description="Check word counts of recent WordPress articles"
     )
     parser.add_argument(
-        "site", choices=list(SITES.keys()), help="Site to check: india, us, or staging"
+        "site",
+        nargs="?",
+        help="WordPress site URL (default: WORDPRESS_URL from --env-file or the environment)",
+    )
+    parser.add_argument(
+        "--env-file", help="env file to read WORDPRESS_URL from (e.g. .env.usa)"
     )
     parser.add_argument(
         "-n",
@@ -51,7 +56,15 @@ def main():
     )
     args = parser.parse_args()
 
-    site_url = SITES[args.site]
+    from_file = dotenv_values(args.env_file) if args.env_file else {}
+    site_url = (
+        args.site or from_file.get("WORDPRESS_URL") or os.environ.get("WORDPRESS_URL")
+    )
+    if not site_url:
+        parser.error(
+            "give a site URL, or set WORDPRESS_URL (in --env-file or the environment)"
+        )
+    site_url = site_url.rstrip("/")
     print(f"Fetching last {args.count} articles from {site_url}...\n")
 
     try:

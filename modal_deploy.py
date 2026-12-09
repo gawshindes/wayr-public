@@ -337,6 +337,8 @@ async def run_wayr_newsletter(
     logger.info("=" * 60)
     try:
         orchestrator = WAYROrchestrator()
+        if not skip_publishing:
+            orchestrator.settings.require_publisher_credentials()  # before prework
         if with_prework:
             pre = await orchestrator.run_prework()
             volume.commit()

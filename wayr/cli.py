@@ -514,6 +514,10 @@ async def cmd_newsletter(
             get_settings(env_file=env_file)
             console.print(f"[dim]Loaded configuration from {env_file}[/dim]")
         settings = get_settings()
+        preview = skip_publishing or dump_candidates is not None
+        if not (plan or preview):
+            # A draft: fail before prework or compile spends anything.
+            settings.require_publisher_credentials()
         orchestrator = WAYROrchestrator()
 
         if plan:
@@ -557,7 +561,6 @@ async def cmd_newsletter(
                 f"scored {len(pre['scored'])}"
             )
 
-        preview = skip_publishing or dump_candidates is not None
         results = await orchestrator.run_newsletter(
             skip_publishing=preview,
             force=force,

@@ -14,6 +14,7 @@ def settings_for(tmp_path):
         newsletter_runs_file=str(tmp_path / "data" / "runs.json"),
         feed_ledger_file=str(tmp_path / "data" / "ledger.json"),
         article_cache_file=str(tmp_path / "data" / "processed.json"),
+        require_publisher_credentials=lambda: None,
     )
 
 
@@ -263,3 +264,59 @@ class TestPlanFlag:
         await cli.cmd_newsletter(plan=True)
         orch.run_newsletter.assert_not_awaited()
         orch.run_prework.assert_not_awaited()
+
+
+class TestDraftWithoutPublisherCredentials:
+    """A draft without credentials exits before prework or the orchestrator run;
+    every non-publishing variant never asks for them."""
+
+    @staticmethod
+    def _no_creds(tmp_path):
+        from wayr.config import PublisherCredentialsError
+
+        def refuse():
+            raise PublisherCredentialsError(
+                "PIPELINE_MODE=newsletter requires WordPress credentials to publish; "
+                "missing: WORDPRESS_USERNAME. Preview works without them."
+            )
+
+        s = settings_for(tmp_path)
+        s.require_publisher_credentials = refuse
+        return s
+
+    @pytest.mark.asyncio
+    async def test_draft_exits_early_with_the_message(self, tmp_path, capsys):
+        o = MagicMock()
+        o.run_prework = AsyncMock()
+        o.run_newsletter = AsyncMock()
+        with patch.object(
+            cli, "WAYROrchestrator", return_value=o
+        ) as ctor, patch.object(
+            cli, "get_settings", return_value=self._no_creds(tmp_path)
+        ):
+            with pytest.raises(SystemExit) as exc:
+                await cli.cmd_newsletter(with_prework=True)
+        assert exc.value.code == 1
+        out = " ".join(capsys.readouterr().out.split())
+        assert "missing: WORDPRESS_USERNAME" in out
+        assert "Preview works without them" in out
+        ctor.assert_not_called()
+        o.run_prework.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            dict(skip_publishing=True),
+            dict(dump_candidates="", skip_publishing=True),
+            dict(dump_candidates=""),
+        ],
+    )
+    async def test_previews_never_ask(self, tmp_path, kwargs):
+        o = MagicMock()
+        o.run_newsletter = AsyncMock(return_value=results())
+        with patch.object(cli, "WAYROrchestrator", return_value=o), patch.object(
+            cli, "get_settings", return_value=self._no_creds(tmp_path)
+        ):
+            await cli.cmd_newsletter(**kwargs)
+        assert o.run_newsletter.await_args.kwargs["skip_publishing"] is True

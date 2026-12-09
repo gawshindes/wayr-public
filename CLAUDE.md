@@ -65,10 +65,9 @@ poetry run wayr eval-all --skip-expensive  # skip author + proofreader (cheaper)
 # prework and newsletter runs print a per-agent spend line. Prices live in wayr/utils/pricing.py.
 
 # Check word counts of recent published articles
-poetry run python scripts/word_count_check.py us        # wayr.today
-poetry run python scripts/word_count_check.py india      # india.wayrtoday.com
-poetry run python scripts/word_count_check.py staging    # staging.wayrtoday.com
-poetry run python scripts/word_count_check.py us -n 30   # last 30 articles
+poetry run python scripts/word_count_check.py --env-file .env.usa           # the site in that env file's WORDPRESS_URL
+poetry run python scripts/word_count_check.py --env-file .env.india
+poetry run python scripts/word_count_check.py https://your-site.example -n 30  # any WordPress site, last 30 articles
 
 # Run all tests
 poetry run pytest
