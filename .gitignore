@@ -83,3 +83,6 @@ __pycache__/modal_*
 .cache/
 !.env.demo.base.example
 log.txt
+
+# Research corpus: private (scripts/newsletter_corpus.example.csv shows the format)
+scripts/newsletter_corpus.csv

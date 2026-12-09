@@ -989,7 +989,7 @@ Plus `pytest`, `ruff`, `mypy` green.
 ## Appendix — Research findings (evidence behind the design)
 
 Produced with [`scripts/describe_newsletter.py`](../scripts/describe_newsletter.py) over
-[`scripts/newsletter_corpus.csv`](../scripts/newsletter_corpus.csv): 29 issues, 13
+a private corpus (format: [`scripts/newsletter_corpus.example.csv`](../scripts/newsletter_corpus.example.csv)): 29 issues, 13
 newsletters, 8 of them with three issues each. Kept here so the decisions above stay
 traceable to evidence; nothing in this appendix is a build item.
 
