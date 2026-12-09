@@ -70,7 +70,8 @@ a compile ≈ $0.01.
 
 ```bash
 poetry install
-cp .env.demo.base.example .env.demo.base   # API key(s), a WordPress site for drafts, optional Supabase
+cp .env.demo.base.example .env.demo.base   # an LLM key is enough for check, prework, dump and preview;
+                                           # WordPress credentials are needed only for `draft`
 
 ./demo.sh example check         # do the feeds deliver stories?
 ./demo.sh example prework       # discover → classify → score into the pool   (~$0.35 cold)

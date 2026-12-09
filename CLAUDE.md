@@ -30,10 +30,10 @@ poetry run wayr reset --newsletter --yes --env-file .env.newsletter     # cold s
 poetry run wayr import-pool --days 7 --env-file .env.newsletter          # seed the pool from Supabase (newsletter over an existing news deployment)
 
 # Demo newsletters: newsletters/<name>/ holds a newsletter's five files; secrets live once in .env.demo.base
-./demo.sh example env|check|prework|plan|dump|preview|draft|day|reset   # names: example (public); private: wayr-daily ai-daily tech-links austin-local own-site nyc-local
+./demo.sh example env|check|prework|plan|dump|preview|draft|day|reset   # names: example (in the repo); every other newsletters/ folder is gitignored, e.g. the author's wayr-daily ai-daily tech-links austin-local own-site nyc-local, kept out of the repo (newsletters/README.md)
 poetry run wayr onboard <slug> --from example [--answers answers.json]   # a new newsletters/<slug>/ from a few answers (prompts for the rest)
 
-# Production newsletter: newsletters/wayrtoday/ is the live config; the Modal secret is built from it (dry run by default)
+# Production newsletter: newsletters/wayrtoday/ is the live config (gitignored; its own private git repo, gawshindes/wayrtoday-config, cloned in place; newsletters/README.md); the Modal secret is built from it (dry run by default)
 WAYR_PIPELINE_MODE=newsletter WAYR_NEWSLETTER_CRON="30 12 * * *" ./deploy.sh prod release   # deploy + secret + connection test, in that order — the one way production changes
 poetry run python scripts/modal_secret.py --env-file .env.usa --newsletter wayrtoday [--apply]   # the secret alone (dry run by default); never upload before deploying
 
@@ -65,10 +65,9 @@ poetry run wayr eval-all --skip-expensive  # skip author + proofreader (cheaper)
 # prework and newsletter runs print a per-agent spend line. Prices live in wayr/utils/pricing.py.
 
 # Check word counts of recent published articles
-poetry run python scripts/word_count_check.py us        # wayr.today
-poetry run python scripts/word_count_check.py india      # india.wayrtoday.com
-poetry run python scripts/word_count_check.py staging    # staging.wayrtoday.com
-poetry run python scripts/word_count_check.py us -n 30   # last 30 articles
+poetry run python scripts/word_count_check.py --env-file .env.usa           # the site in that env file's WORDPRESS_URL
+poetry run python scripts/word_count_check.py --env-file .env.india
+poetry run python scripts/word_count_check.py https://your-site.example -n 30  # any WordPress site, last 30 articles
 
 # Run all tests
 poetry run pytest
@@ -174,7 +173,7 @@ Pipeline stage toggles (all default `true`; `ENABLE_PROOFREADING` defaults `fals
 
 ### Newsletter mailers ([wayr/mailers/](wayr/mailers/))
 
-A publisher puts the issue on the web; a **mailer** sends the same HTML to subscribers, wrapped by `wayr/templates/email_default.html` with a read-on-the-web link and the mailer's unsubscribe placeholder. `NewsletterMailer` is the contract (`from_settings`, `send(issue, html, deliver=)`, `test_connection`); `REGISTRY` maps `NEWSLETTER_MAILER`: `none` (default) | `resend-direct` | `resend`. **`resend-direct`** (production) owns no list: it reads `email, unsubscribe_token` of `status='confirmed'` rows from the site's `subscribers` table in Supabase ([subscribers.py](wayr/services/subscribers.py), service-role key, never logs addresses) before every send and emails each one through Resend's batch endpoint (100/request, `Idempotency-Key` per batch, `retry-after` honoured) with that subscriber's `NEWSLETTER_UNSUBSCRIBE_URL` (`{token}` filled) in the footer and a `List-Unsubscribe` header; `NEWSLETTER_DELIVERY=draft` sends to `NEWSLETTER_TEST_RECIPIENTS` only, `publish` to the list; a sending-only key suffices. **`resend`** sends one Broadcast to `RESEND_SEGMENT_ID` with Resend's `{{{RESEND_UNSUBSCRIBE_URL}}}` (needs a full-access key). Both refuse HTML without their placeholder. A mail failure is recorded on the run (`mail_id`/`mail_status`/`mail_error`, migration `2026-11-10_newsletter_run_mail.sql`) and never fails the run — the issue is already on the web and must not ship twice. The mailer is configured in the region env file (`.env.usa`), never in `env.overrides`, so local demo runs have none.
+A publisher puts the issue on the web; a **mailer** sends the same HTML to subscribers, wrapped by `wayr/templates/email_default.html` with a read-on-the-web link and the mailer's unsubscribe placeholder. `NewsletterMailer` is the contract (`from_settings`, `send(issue, html, deliver=)`, `test_connection`); `REGISTRY` maps `NEWSLETTER_MAILER`: `none` (default) | `resend-direct` | `resend`. **`resend-direct`** (production) owns no list: it reads `email, unsubscribe_token` of `status='confirmed'` rows from the site's `subscribers` table in Supabase ([subscribers.py](wayr/services/subscribers.py), service-role key, never logs addresses) before every send and emails each one through Resend's batch endpoint (100/request, `Idempotency-Key` per batch, `retry-after` honoured) with that subscriber's `NEWSLETTER_UNSUBSCRIBE_URL` (`{token}` filled) in the footer and in `List-Unsubscribe` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers (RFC 8058; the site's unsubscribe page takes the POST), and tags each email `unsubscribe_token=<token>` so the site's Resend webhook can mark the subscriber `suppressed` on a permanent bounce or complaint; after each send the run summary adds an `Audience:` line (confirmed now; distinct unsubscribes, bounces, complaints in `subscriber_events` since the last successful run's `created_at`), via `NewsletterMailer.audience_report`, which needs wayr-web's `20261209160000_resend_suppression_webhooks.sql` applied and is only a warning without it; `NEWSLETTER_DELIVERY=draft` sends to `NEWSLETTER_TEST_RECIPIENTS` only, `publish` to the list; a sending-only key suffices. **`resend`** sends one Broadcast to `RESEND_SEGMENT_ID` with Resend's `{{{RESEND_UNSUBSCRIBE_URL}}}` (needs a full-access key). Both refuse HTML without their placeholder. A mail failure is recorded on the run (`mail_id`/`mail_status`/`mail_error`, migration `2026-11-10_newsletter_run_mail.sql`) and never fails the run — the issue is already on the web and must not ship twice. The mailer is configured in the region env file (`.env.usa`), never in `env.overrides`, so local demo runs have none.
 
 ### Supabase migrations
 
@@ -186,7 +185,7 @@ Uses [Modal](https://modal.com/) for serverless execution. Production (wayrtoday
 
 ### Classification Evaluation
 
-`wayr/evaluation/` is organized into per-agent subfolders: `author/`, `proofreader/`, `summary/`, `dedup/`, `classification/`, `industry_classifier/`, `news_classifier/`, `category_classifier/`. Each subfolder contains `eval.py`, `history.json`, and `test_cases.json`. The fixtures and histories are export-ignored (private data of wayrtoday.com); the public release carries only the evaluators and [wayr/evaluation/README.md](wayr/evaluation/README.md). Shared modules (`base_eval.py`, `metrics.py`) stay at the package root. Each of the four classification-family subfolders owns its own copy of the test cases (initially identical, intended to diverge as tests are refined per agent).
+`wayr/evaluation/` is organized into per-agent subfolders: `author/`, `proofreader/`, `summary/`, `dedup/`, `classification/`, `industry_classifier/`, `news_classifier/`, `category_classifier/`. Each subfolder contains `eval.py`, `history.json`, and `test_cases.json`. The fixtures and histories are gitignored (private data of wayrtoday.com, kept out of the repo); the repository carries only the evaluators and [wayr/evaluation/README.md](wayr/evaluation/README.md). Shared modules (`base_eval.py`, `metrics.py`) stay at the package root. Each of the four classification-family subfolders owns its own copy of the test cases (initially identical, intended to diverge as tests are refined per agent).
 
 - `eval-classification` — runs the full industry → news → category chain end-to-end (integration signal).
 - `eval-industry`, `eval-news-type`, `eval-category` — run each classifier in isolation so regressions can be attributed to a single prompt.

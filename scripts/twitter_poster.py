@@ -73,7 +73,12 @@ def post_to_twitter():
     print("=" * 60)
 
     # Load environment variables
-    wordpress_url = os.environ.get("WORDPRESS_URL", "https://wayr.today")
+    wordpress_url = os.environ.get("WORDPRESS_URL")  # the site whose feed is posted
+    if not wordpress_url:
+        print(
+            "ERROR: WORDPRESS_URL not set in Modal secrets (the site whose feed is posted)"
+        )
+        return {"error": "Missing WORDPRESS_URL"}
     api_key = os.environ.get("TWITTER_API_KEY")
     api_secret = os.environ.get("TWITTER_API_SECRET")
     access_token = os.environ.get("TWITTER_ACCESS_TOKEN")

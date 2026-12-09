@@ -59,7 +59,12 @@ def main():
     print(f"Dry run: {args.dry_run}")
 
     # Load environment variables
-    wordpress_url = os.environ.get("WORDPRESS_URL", "https://wayr.today")
+    wordpress_url = os.environ.get("WORDPRESS_URL")  # the site whose feed is posted
+    if not wordpress_url:
+        print(
+            "\n❌ ERROR: WORDPRESS_URL not set in .env (the site whose feed is posted)"
+        )
+        sys.exit(1)
     api_key = os.environ.get("TWITTER_API_KEY")
     api_secret = os.environ.get("TWITTER_API_SECRET")
     access_token = os.environ.get("TWITTER_ACCESS_TOKEN")

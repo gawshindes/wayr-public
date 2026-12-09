@@ -12,8 +12,8 @@ enough issues have been described, the mapping layer goes on top of this.
 
 Usage:
     poetry run python scripts/describe_newsletter.py URL [URL ...]
-    poetry run python scripts/describe_newsletter.py --csv corpus.csv
-    poetry run python scripts/describe_newsletter.py --csv corpus.csv --json out.json
+    poetry run python scripts/describe_newsletter.py --csv scripts/newsletter_corpus.example.csv
+    poetry run python scripts/describe_newsletter.py --csv my_corpus.csv --json out.json
 
 CSV format — `newsletter` and `issue_url` are required, everything else is
 optional metadata carried through to the JSON and the reports:

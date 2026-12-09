@@ -9,7 +9,7 @@ from wayr.onboarding import CADENCES, Answers, build, next_steps, write
 @pytest.fixture
 def demos(tmp_path):
     """Two throwaway demos, so the tests never read the real newsletters/ folders
-    (the public release ships only newsletters/example)."""
+    (the repository ships only newsletters/example)."""
     root = tmp_path / "newsletters"
     full = root / "tech-links"
     full.mkdir(parents=True)
@@ -84,6 +84,21 @@ def test_build_from_a_demo_rewrites_identity_paths_and_cadence(demos):
     assert "origin=brand" in files["sources.txt"]
 
 
+def test_description_names_the_publisher_never_a_particular_site(demos):
+    files = build(answers(), "tech-links", root=demos)  # NEWSLETTER_PUBLISHER=wordpress
+    assert (
+        "| Drafts land in | WordPress drafts, category `Newsletter - Fintech Weekly` |"
+        in files["description.md"]
+    )
+    assert not any("wayrtoday" in text for text in files.values())
+
+
+def test_description_follows_a_beehiiv_demo(demos):
+    files = build(answers(), "own-site", root=demos)  # no publisher set: the default
+    assert "| Drafts land in | Beehiiv drafts" in files["description.md"]
+    assert "WordPress" not in files["description.md"]
+
+
 def test_env_from_a_demo_without_a_voice_file_gains_one(demos):
     files = build(answers(), "own-site", root=demos)
     assert (
@@ -139,4 +154,6 @@ def test_write_refuses_to_clobber_unless_told(tmp_path, demos):
     with pytest.raises(FileExistsError):
         write(files, "fintech-weekly", root=tmp_path)
     write(files, "fintech-weekly", root=tmp_path, overwrite=True)
-    assert "./demo.sh fintech-weekly check" in next_steps("fintech-weekly")
+    steps = next_steps("fintech-weekly")
+    assert "./demo.sh fintech-weekly check" in steps
+    assert "# a draft on your WordPress" in steps and "staging" not in steps

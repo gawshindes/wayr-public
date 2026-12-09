@@ -14,28 +14,44 @@ Each folder is one newsletter, fully described by five reviewable files and noth
 Secrets live once, in `.env.demo.base` (gitignored): API keys, the staging WordPress
 credentials, Supabase. `demo.sh` appends a demo's `env.overrides` to it.
 
-## In the public release
+## What ships, and keeping your own newsletter private
 
-Only `example/` ships publicly: a weekday tech digest made with `wayr onboard example
---from tech-links`, the starting point for your own. The demo newsletters below and the
-production `wayrtoday/` are the author's own editorial files and are excluded from the
-export by `.gitattributes` (`export-ignore`). `./demo.sh example check`, `prework`,
-`preview` work on it like on any other.
+Only `example/` is in the repository: a weekday tech digest, the starting point for
+your own (`wayr onboard <slug> --from example`, below). Everything else under
+`newsletters/` is **gitignored**, so the folder you make is never committed to a
+public fork by accident. That folder is your editorial work (sources, what your
+readers care about, your voice) and holds no secrets. Keys always live in gitignored
+`.env*` files and, in production, in the Modal secret (`scripts/modal_secret.py`).
 
-## The demos
+Three ways to keep it:
 
-| name | shape | shows |
-|---|---|---|
-| `wayr-daily` | daily digest from the WAYR news pipeline's own pool | a customer who already runs the news pipeline — no second discovery; `import` instead of `prework` |
-| `ai-daily` | conversational AI daily: lead, quick hits, deep dive, one-liners, treats | a voice guide that describes a manner (never lines), placeholders the editor owns, brand sources |
-| `tech-links` | terse link digest: five fixed sections, "(N minute read)", no intro, no commentary | many sources, category routing, structure as data (`intro: false`, `commentary: false`) |
-| `austin-local` | weekly local: "7 things to know" + headlines of the week | general local-news feeds filtered to a city beat; the case for the `page` adapter |
-| `own-site` | weekly best-of from one first-party feed | the smallest setup: one source, classification off, criteria alone curate |
-| **`wayrtoday`** | **production** — wayrtoday.com's daily digest, published (not drafted) to cms.wayrtoday.com by the Modal deployment in the `wayr` workspace, then emailed to the site's confirmed subscribers via Resend (`NEWSLETTER_MAILER=resend-direct`, configured in `.env.usa`) | the same folder shape runs the real site; `demo.sh wayrtoday` runs it locally against the staging base with the mailer off |
-| `nyc-local` | weekly city, the Austin shape re-onboarded for New York | `wayr onboard nyc-local --from austin-local --answers …` end to end; 12 checked feeds; a voice drawn from the city's own newsrooms |
+1. **On your machine only.** Nothing to set up; back it up yourself.
+2. **Committed in your fork.** Add `!newsletters/<slug>/` to `.gitignore`. Anyone who
+   can read the fork can read it.
+3. **In its own private repository.** This is how wayrtoday.com keeps its production
+   config. Make the folder a git repository of its own and push it to a private remote.
+   It stays inside your clone, where the code expects it, and this repository ignores it:
 
-All five ship drafts to **staging.wayrtoday.com** under their own `Newsletter - …`
-category. Nothing is ever published or sent.
+   ```bash
+   cd newsletters/<slug>
+   git init -b main && git add -A && git commit -m "My newsletter"
+   git remote add origin <your private repo URL> && git push -u origin main
+
+   # on another machine, after cloning this repo
+   git clone <your private repo URL> newsletters/<slug>
+   ```
+
+   Inside that folder, `git` works on your private repository; anywhere else in the
+   clone it works on this one. Before you make the folder a repository, `git` inside it
+   still means this one, so don't commit or push from there until `git init` has run.
+
+Use real files, not symlinks: `deploy.sh` uploads `newsletters/` from disk into the
+Modal image (leaving out `.git` folders), and Modal does not follow a symlinked folder.
+
+The other names in this guide and in `demo.sh` (`wayr-daily`, `ai-daily`, `tech-links`,
+`austin-local`, `own-site`, `nyc-local`) and the production `wayrtoday` are the
+author's own folders, kept out of this repository. [docs/demo-guide.md](../docs/demo-guide.md)
+describes what each one demonstrates.
 
 ## Running one
 

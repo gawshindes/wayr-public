@@ -4,7 +4,7 @@ One evaluator per agent, each in its own folder: `eval.py` (the checks), `test_c
 (the labelled cases) and `history.json` (every run, with tokens and cost). `base_eval.py`
 and `metrics.py` are shared. `poetry run wayr eval-<agent>` runs one; `eval-all` runs all.
 
-The public release ships the evaluators without their data: the labelled cases and run
+The repository ships the evaluators without their data (the fixtures are gitignored): the labelled cases and run
 histories belong to the newsletter that produced them. To run an evaluator, write your
 own `test_cases.json` next to its `eval.py`, in this shape:
 

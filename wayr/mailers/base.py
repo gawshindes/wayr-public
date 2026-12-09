@@ -9,11 +9,15 @@ email provider. NEWSLETTER_MAILER picks the adapter (none | resend).
 """
 
 from abc import ABC, abstractmethod
-from typing import ClassVar, Optional
+from datetime import datetime
+from typing import TYPE_CHECKING, ClassVar, Optional
 
 from pydantic import BaseModel
 
 from wayr.models.newsletter import NewsletterIssue
+
+if TYPE_CHECKING:
+    from wayr.services.subscribers import AudienceReport
 
 
 class MailError(RuntimeError):
@@ -52,6 +56,13 @@ class NewsletterMailer(ABC):
     ) -> MailResult:
         """Create the email for the list. `deliver=True` sends it now; otherwise it
         is left as a draft on the provider for a human to send. Raise MailError."""
+
+    async def audience_report(
+        self, since: Optional[datetime]
+    ) -> Optional["AudienceReport"]:
+        """Confirmed subscribers now, and unsubscribes / bounces / complaints
+        since `since` (the last issue). None when the mailer owns no list."""
+        return None
 
     @abstractmethod
     async def test_connection(self) -> bool:

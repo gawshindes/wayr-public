@@ -94,7 +94,12 @@ image = (
     # A newsletter's six files (sources, criteria, sections, voice, …) live under
     # newsletters/<name>/ and the secret points at them by path; the container's
     # working directory is /root, so `newsletters/<name>/sources.txt` resolves.
-    .add_local_dir(project_root / "newsletters", remote_path="/root/newsletters")
+    # A newsletter folder may be its own private git repo; its history stays local.
+    .add_local_dir(
+        project_root / "newsletters",
+        remote_path="/root/newsletters",
+        ignore=["**/.git", "**/.git/**"],
+    )
 )
 
 # Configure secrets and volumes based on environment
@@ -337,6 +342,8 @@ async def run_wayr_newsletter(
     logger.info("=" * 60)
     try:
         orchestrator = WAYROrchestrator()
+        if not skip_publishing:
+            orchestrator.settings.require_publisher_credentials()  # before prework
         if with_prework:
             pre = await orchestrator.run_prework()
             volume.commit()
@@ -351,6 +358,8 @@ async def run_wayr_newsletter(
             volume.commit()
             logger.info(f"Preview written to {path}")
         logger.info(f"Newsletter run: {status}")
+        if results.get("audience_line"):
+            logger.info(results["audience_line"])
         return {
             "status": status,
             "window": [results.get("window_start"), results.get("window_end")],
@@ -361,6 +370,7 @@ async def run_wayr_newsletter(
             "external_id": results.get("external_id"),
             "draft_url": results.get("draft_url"),
             "mail": results.get("mail"),
+            "audience": results.get("audience"),
             "social": results.get("social"),
             "errors": results.get("errors"),
         }

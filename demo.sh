@@ -3,8 +3,8 @@
 #
 #   ./demo.sh <name> <step> [args]
 #
-# name:  a folder under newsletters/: example (public), or the author's private demos
-#        (ai-daily, tech-links, austin-local, nyc-local, own-site, wayr-daily)
+# name:  a folder under newsletters/: example (in the repo), or your own from `wayr onboard`
+#        (gitignored; see newsletters/README.md). wayr-daily is special-cased below.
 # step:  env      assemble .env.demo-<name> and show the resolved config
 #        check    which feeds actually deliver stories (run on any new or changed sources file)
 #        prework  discover → classify → score into the pool          (not for wayr-daily)

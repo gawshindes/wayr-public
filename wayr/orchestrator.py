@@ -324,11 +324,19 @@ class WAYROrchestrator:
             )
 
         # Newsletter publisher (draft target). Registry lookup fails fast on an
-        # unknown name; the settings validator guarantees the credentials.
+        # unknown name. Without credentials it is not built: check, prework, plan,
+        # dump and preview never publish, and whatever does publish calls
+        # settings.require_publisher_credentials() before spending anything.
         self.newsletter_publisher: Optional[NewsletterPublisher] = None
+        creds_problem = self.settings.publisher_credentials_problem()
         if self._wants("newsletter_publisher"):
-            self.newsletter_publisher = get_newsletter_publisher(self.settings)
-            logger.info(f"Newsletter publisher: {self.newsletter_publisher.name}")
+            if creds_problem:
+                logger.info(
+                    "Newsletter publisher: not built (no credentials; preview only)"
+                )
+            else:
+                self.newsletter_publisher = get_newsletter_publisher(self.settings)
+                logger.info(f"Newsletter publisher: {self.newsletter_publisher.name}")
 
         # Newsletter mailer (subscribers' inboxes). None when NEWSLETTER_MAILER=none:
         # the issue then lives only where the publisher put it.
@@ -341,10 +349,13 @@ class WAYROrchestrator:
                 else "Newsletter mailer: none (NEWSLETTER_MAILER=none)"
             )
 
-        # WordPress publisher. The settings validator guarantees the credentials
-        # are present in any mode whose agent set includes it.
+        # WordPress publisher (news mode). Not built without credentials, for the
+        # same reason as the newsletter publisher; run_pipeline requires them
+        # before it starts whenever it would publish.
         self.publishing_agent: Optional[PublishingAgent] = None
-        if self._wants("publishing"):
+        if self._wants("publishing") and creds_problem:
+            logger.info("publishing: not built (no WordPress credentials)")
+        elif self._wants("publishing"):
             self.publishing_agent = PublishingAgent(
                 wordpress_url=str(self.settings.wordpress_url),
                 wordpress_username=self.settings.wordpress_username or "",
@@ -1222,6 +1233,8 @@ class WAYROrchestrator:
         logger.info("=" * 60)
         logger.info("Starting WAYR Newsletter")
         logger.info("=" * 60)
+        if not skip_publishing:
+            self.settings.require_publisher_credentials()  # before any LLM spend
 
         # Captured once: the window end. Stories landing during this run fall
         # into the next window instead of being skipped by an advanced watermark.
@@ -1578,6 +1591,21 @@ class WAYROrchestrator:
                     results["errors"].append(f"email ({mailer.name}): {e}")
                     logger.error(f"✗ Email failed: {e}")
 
+                # The list's health for the run summary. Read before this run is
+                # recorded, so "last issue" is the previous one. Informational:
+                # a failure here is a warning, never a run error.
+                try:
+                    audience = await mailer.audience_report(
+                        self.run_log.last_success_at()
+                    )
+                except Exception as e:  # noqa: BLE001
+                    audience = None
+                    logger.warning(f"Audience report unavailable: {e}")
+                if audience is not None:
+                    results["audience"] = audience.to_dict()
+                    results["audience_line"] = audience.line()
+                    logger.info(audience.line())
+
             # Share the issue's link. Only a public post is worth sharing: a draft
             # URL 404s for readers. Never fatal; reported like a mail failure.
             if self.social_media_agent is not None:
@@ -1647,6 +1675,8 @@ class WAYROrchestrator:
         logger.info("=" * 60)
         logger.info("Starting WAYR Pipeline")
         logger.info("=" * 60)
+        if not skip_publishing and self.settings.enable_publishing:
+            self.settings.require_publisher_credentials()  # before any LLM spend
 
         results: Dict[str, Any] = {
             "discovered": [],
@@ -2057,6 +2087,13 @@ class WAYROrchestrator:
             True if all connections successful
         """
         logger.info("Testing connections...")
+
+        # A connection test is a promise that publishing will work, so missing
+        # publisher credentials fail it (they no longer fail settings load).
+        creds_problem = self.settings.publisher_credentials_problem()
+        if creds_problem:
+            logger.error(f"✗ {creds_problem}")
+            return False
 
         # Test the newsletter publisher (newsletter mode only)
         pub_ok = True

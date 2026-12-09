@@ -65,7 +65,29 @@ def _title(slug: str) -> str:
     return " ".join(w.capitalize() for w in slug.split("-"))
 
 
-def render_description(a: Answers, from_demo: str) -> str:
+def _env_value(env_text: str, key: str) -> Optional[str]:
+    """The value an env file gives `key` (the last uncommented line wins), or None."""
+    value = None
+    for raw in env_text.splitlines():
+        line = raw.strip()
+        if line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        if k.strip() == key:
+            value = v.split(" #", 1)[0].strip()
+    return value
+
+
+def _drafts_land_in(a: Answers, publisher: str) -> str:
+    """Where a draft goes, in the reader's own terms: never a particular site."""
+    if publisher == "wordpress":
+        return f"WordPress drafts, category `{a.category_name or 'Newsletter - ' + a.name}`"
+    if publisher == "beehiiv":
+        return "Beehiiv drafts, in the publication `BEEHIIV_PUBLICATION_ID` names"
+    return f"{publisher} drafts"
+
+
+def render_description(a: Answers, from_demo: str, publisher: str = "beehiiv") -> str:
     return f"""# {a.name}
 
 {a.description.strip() or "_(one line on what this newsletter is)_"}
@@ -79,7 +101,7 @@ should be edited to fit.
 | Readers | {a.readers.strip()} |
 | Cadence | {a.cadence} |
 | Sources | {len(a.sources)} in `sources.txt` — run `./demo.sh {a.slug} check` |
-| Drafts land in | staging.wayrtoday.com drafts, category `{a.category_name or 'Newsletter - ' + a.name}` |
+| Drafts land in | {_drafts_land_in(a, publisher)} |
 
 Files: `sources.txt`, `criteria.md`, `sections.yaml`, `voice.md`, `env.overrides`.
 """
@@ -193,13 +215,14 @@ def build(a: Answers, from_demo: str, root: Path = NEWSLETTERS_DIR) -> Dict[str,
     problem = missing_start(from_demo, root)
     if problem:
         raise FileNotFoundError(problem)
+    demo_env = (src / "env.overrides").read_text(encoding="utf-8")
+    # The publisher the copied env.overrides selects; Settings' default when unset.
+    publisher = (_env_value(demo_env, "NEWSLETTER_PUBLISHER") or "beehiiv").lower()
     files: Dict[str, str] = {
-        "description.md": render_description(a, from_demo),
+        "description.md": render_description(a, from_demo, publisher),
         "sources.txt": render_sources(a),
         "criteria.md": render_criteria(a),
-        "env.overrides": render_env(
-            a, (src / "env.overrides").read_text(encoding="utf-8"), from_demo
-        ),
+        "env.overrides": render_env(a, demo_env, from_demo),
     }
     sections = src / "sections.yaml"
     files["sections.yaml"] = (
@@ -248,5 +271,5 @@ def next_steps(slug: str) -> str:
         f"./demo.sh {slug} prework    # discover → classify → score\n"
         f"./demo.sh {slug} dump       # read the scores; tune criteria.md\n"
         f"./demo.sh {slug} preview    # the issue as HTML, nothing pushed\n"
-        f"./demo.sh {slug} draft      # a draft on staging"
+        f"./demo.sh {slug} draft      # a draft on your WordPress"
     )

@@ -33,13 +33,15 @@ HERMETIC = (
 )
 
 
-def build(tmp_path, monkeypatch, mode="newsletter", **extra) -> WAYROrchestrator:
+def build(
+    tmp_path, monkeypatch, mode="newsletter", *, creds=True, **extra
+) -> WAYROrchestrator:
     for var in HERMETIC:
         monkeypatch.delenv(var, raising=False)
-    creds = ""
-    if mode in ("newsletter", "both"):
+    with_creds, creds = creds, ""  # creds=False: an LLM key and no publisher
+    if with_creds and mode in ("newsletter", "both"):
         creds += "BEEHIIV_API_KEY=x\nBEEHIIV_PUBLICATION_ID=pub_x\n"
-    if mode in ("news", "both"):
+    if with_creds and mode in ("news", "both"):
         creds += "WORDPRESS_URL=https://x.example.com\nWORDPRESS_USERNAME=u\nWORDPRESS_APP_PASSWORD=p\n"
     env = tmp_path / "t.env"
     env.write_text(
@@ -299,7 +301,6 @@ class TestRunNewsletterSelection:
 
     @staticmethod
     def _pool(o, n, score_fn):
-
         arts = [as_news(art(i)) for i in range(n)]
         o.article_tracker.record_classification(arts)
         for a in arts:
@@ -1484,3 +1485,52 @@ class TestResume:
         assert r.resumed == 0
         assert len(r.classified) == 1
         ext.return_value.extract.assert_not_awaited()
+
+
+class TestPublisherCredentialsOnlyWhenPublishing:
+    """What `cp .env.demo.base.example .env.demo.base` gives an outside user: an LLM
+    key and no publisher. Everything but publishing must work; publishing must stop
+    before it spends anything, naming what is missing."""
+
+    @pytest.mark.asyncio
+    async def test_preview_runs_without_publisher_credentials(
+        self, tmp_path, monkeypatch
+    ):
+        o = build(tmp_path, monkeypatch, creds=False, NEWSLETTER_MIN_STORIES="1")
+        assert o.newsletter_publisher is None
+        TestRunNewsletterPublish._prep(o)
+        r = await o.run_newsletter(skip_publishing=True)
+        assert r["status"] == "preview" and r["html"]
+
+    @pytest.mark.asyncio
+    async def test_draft_fails_before_any_llm_spend(self, tmp_path, monkeypatch):
+        from wayr.config import PublisherCredentialsError
+
+        o = build(tmp_path, monkeypatch, creds=False, NEWSLETTER_MIN_STORIES="1")
+        TestRunNewsletterPublish._prep(o)
+        with pytest.raises(PublisherCredentialsError) as exc:
+            await o.run_newsletter()
+        msg = str(exc.value)
+        assert "missing: BEEHIIV_API_KEY, BEEHIIV_PUBLICATION_ID" in msg
+        assert "Preview works without them" in msg
+        o.summary_agent.generate_summary_from_source.assert_not_awaited()
+        o.newsletter_agent.compile.assert_not_awaited()
+        assert o.run_log.last_successful_window_end() is None
+
+    @pytest.mark.asyncio
+    async def test_connection_test_fails_without_them(self, tmp_path, monkeypatch):
+        o = build(tmp_path, monkeypatch, creds=False)
+        assert await o.test_connections() is False
+
+    @pytest.mark.asyncio
+    async def test_news_mode_publishing_still_requires_wordpress_up_front(
+        self, tmp_path, monkeypatch
+    ):
+        from wayr.config import PublisherCredentialsError
+
+        o = build(tmp_path, monkeypatch, mode="news", creds=False)
+        assert o.publishing_agent is None
+        wire(o, [art(1)])
+        with pytest.raises(PublisherCredentialsError, match="requires WordPress"):
+            await o.run_pipeline()
+        o.discovery_agent.discover_articles.assert_not_awaited()

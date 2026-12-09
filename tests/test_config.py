@@ -1,9 +1,17 @@
-"""Tests for Settings — pipeline mode and per-publisher credential validation."""
+"""Tests for Settings — pipeline mode and per-publisher credential validation.
+
+Publisher credentials are not checked at load (check, prework and preview run
+without them); require_publisher_credentials() is what publishing calls."""
 
 import pytest
 from pydantic import ValidationError
 
-from wayr.config import MODE_AGENTS, Settings, mode_schedules
+from wayr.config import (
+    MODE_AGENTS,
+    PublisherCredentialsError,
+    Settings,
+    mode_schedules,
+)
 
 WP = {
     "wordpress_url": "https://example.com",
@@ -55,15 +63,15 @@ class TestNewsMode:
     def test_default_mode_is_news(self):
         assert make(**WP).pipeline_mode == "news"
 
-    def test_news_mode_requires_wordpress(self):
+    def test_news_mode_requires_wordpress_to_publish(self):
         with pytest.raises(
-            ValidationError, match="PIPELINE_MODE=news requires WordPress"
+            PublisherCredentialsError, match="PIPELINE_MODE=news requires WordPress"
         ):
-            make()
+            make().require_publisher_credentials()
 
     def test_news_mode_names_every_missing_variable(self):
-        with pytest.raises(ValidationError) as exc:
-            make(wordpress_url="https://example.com")
+        with pytest.raises(PublisherCredentialsError) as exc:
+            make(wordpress_url="https://example.com").require_publisher_credentials()
         msg = str(exc.value)
         assert "WORDPRESS_USERNAME" in msg
         assert "WORDPRESS_APP_PASSWORD" in msg
@@ -84,15 +92,17 @@ class TestNewsletterMode:
         assert s.wordpress_username is None
         assert s.wordpress_app_password is None
 
-    def test_requires_beehiiv(self):
+    def test_requires_beehiiv_to_publish(self):
         with pytest.raises(
-            ValidationError, match="PIPELINE_MODE=newsletter requires Beehiiv"
+            PublisherCredentialsError, match="PIPELINE_MODE=newsletter requires Beehiiv"
         ):
-            make(pipeline_mode="newsletter")
+            make(pipeline_mode="newsletter").require_publisher_credentials()
 
     def test_names_every_missing_beehiiv_variable(self):
-        with pytest.raises(ValidationError) as exc:
-            make(pipeline_mode="newsletter", beehiiv_api_key="bh-test")
+        with pytest.raises(PublisherCredentialsError) as exc:
+            make(
+                pipeline_mode="newsletter", beehiiv_api_key="bh-test"
+            ).require_publisher_credentials()
         msg = str(exc.value)
         assert "BEEHIIV_PUBLICATION_ID" in msg
         assert "BEEHIIV_API_KEY" not in msg.split("missing:")[1]
@@ -218,12 +228,12 @@ class TestModeSchedules:
 
 class TestBothMode:
     def test_requires_wordpress_and_beehiiv(self):
-        with pytest.raises(ValidationError) as exc:
-            make(pipeline_mode="both", **WP)
+        with pytest.raises(PublisherCredentialsError) as exc:
+            make(pipeline_mode="both", **WP).require_publisher_credentials()
         assert "PIPELINE_MODE=both requires WordPress and Beehiiv" in str(exc.value)
         assert "BEEHIIV_API_KEY" in str(exc.value)
-        with pytest.raises(ValidationError, match="WORDPRESS_URL"):
-            make(pipeline_mode="both", **BEEHIIV)
+        with pytest.raises(PublisherCredentialsError, match="WORDPRESS_URL"):
+            make(pipeline_mode="both", **BEEHIIV).require_publisher_credentials()
 
     def test_boots_with_both(self):
         s = make(pipeline_mode="both", **WP, **BEEHIIV)
@@ -249,15 +259,16 @@ class TestNewsletterPublisherSelection:
 
     def test_wordpress_publisher_missing_creds_names_wordpress(self):
         with pytest.raises(
-            ValidationError, match="PIPELINE_MODE=newsletter requires WordPress"
+            PublisherCredentialsError,
+            match="PIPELINE_MODE=newsletter requires WordPress",
         ):
             make(
                 pipeline_mode="newsletter", newsletter_publisher="wordpress", **BEEHIIV
-            )
+            ).require_publisher_credentials()
 
     def test_beehiiv_still_default(self):
-        with pytest.raises(ValidationError, match="requires Beehiiv"):
-            make(pipeline_mode="newsletter", **WP)
+        with pytest.raises(PublisherCredentialsError, match="requires Beehiiv"):
+            make(pipeline_mode="newsletter", **WP).require_publisher_credentials()
 
     def test_both_mode_with_wordpress_publisher_needs_only_wordpress(self):
         s = make(pipeline_mode="both", newsletter_publisher="wordpress", **WP)
@@ -429,3 +440,39 @@ class TestNewsletterLabel:
         assert make(**WP).newsletter_label == "DAILY DIGEST"
         monkeypatch.setenv("NEWSLETTER_LABEL", "Daily Digest")
         assert make(**WP).newsletter_label == "Daily Digest"
+
+
+class TestPublisherCredentialsAtLoad:
+    """A first run (check, prework, preview) needs only an LLM key."""
+
+    @pytest.mark.parametrize("mode", ["news", "newsletter", "both"])
+    def test_settings_load_without_any_publisher_credentials(self, mode):
+        s = make(pipeline_mode=mode, newsletter_publisher="wordpress")
+        assert s.wordpress_username is None and s.wordpress_app_password is None
+        assert s.publisher_credentials_problem() is not None
+
+    def test_empty_wordpress_values_load_too(self):
+        """What `cp .env.demo.base.example .env.demo.base` leaves: keys set to ''."""
+        s = make(
+            pipeline_mode="newsletter",
+            newsletter_publisher="wordpress",
+            wordpress_url="https://staging.example.com",
+            wordpress_username="",
+            wordpress_app_password="",
+        )
+        assert s.pipeline_mode == "newsletter"
+
+    def test_the_message_names_the_missing_variables_and_the_way_out(self):
+        s = make(
+            pipeline_mode="newsletter",
+            newsletter_publisher="wordpress",
+            wordpress_url="https://staging.example.com",
+        )
+        msg = s.publisher_credentials_problem()
+        assert "missing: WORDPRESS_USERNAME, WORDPRESS_APP_PASSWORD." in msg
+        assert "Preview works without them" in msg
+
+    def test_complete_credentials_have_no_problem(self):
+        s = make(pipeline_mode="newsletter", newsletter_publisher="wordpress", **WP)
+        assert s.publisher_credentials_problem() is None
+        s.require_publisher_credentials()  # does not raise

@@ -10,7 +10,12 @@ keeps the list where the site keeps it — the `subscribers` table in Supabase
 - Each email's HTML gets that subscriber's own unsubscribe link, from
   NEWSLETTER_UNSUBSCRIBE_URL with `{token}` replaced by the row's
   `unsubscribe_token` — the link the site's /newsletter/unsubscribe page
-  expects — in the footer and in a `List-Unsubscribe` header.
+  expects — in the footer and in a `List-Unsubscribe` header, with
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058; Gmail and
+  Yahoo require it for bulk senders). The site's page accepts that POST.
+- Each email is tagged `unsubscribe_token=<token>`. Resend echoes tags in its
+  webhooks, and the site's /api/newsletter/resend-webhook uses it to mark the
+  subscriber `suppressed` on a permanent bounce or a spam complaint.
 - `Idempotency-Key` (kept 24h) on every batch, so a retry after a timeout never
   sends the same batch twice. A 409 `concurrent_idempotent_requests` is retried.
 - Rate limit 10 requests/second per team: a 10,000-subscriber issue is 100
@@ -27,6 +32,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Sequence
 
 import httpx
@@ -34,7 +40,7 @@ import httpx
 from wayr.mailers.base import MailError, MailResult, NewsletterMailer
 from wayr.mailers.resend import DEFAULT_API_BASE, sender_domain
 from wayr.models.newsletter import NewsletterIssue
-from wayr.services.subscribers import Subscriber, SubscriberList
+from wayr.services.subscribers import AudienceReport, Subscriber, SubscriberList
 from wayr.utils import get_logger
 
 logger = get_logger(__name__)
@@ -42,6 +48,12 @@ logger = get_logger(__name__)
 UNSUBSCRIBE_PLACEHOLDER = "{{{WAYR_UNSUBSCRIBE_URL}}}"
 BATCH = 100
 _KEY_SAFE = re.compile(r"[^A-Za-z0-9_./-]+")
+# The site's webhook looks the subscriber up by this tag (see wayr-web
+# src/lib/newsletter/resend-webhook.ts); keep the two names in step.
+TOKEN_TAG = "unsubscribe_token"
+_UUID = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I
+)
 
 
 def unsubscribe_url(template: str, token: str) -> str:
@@ -140,8 +152,14 @@ class ResendDirectMailer(NewsletterMailer):
             "to": [sub.email],
             "subject": issue.email_subject,
             "html": html.replace(UNSUBSCRIBE_PLACEHOLDER, link),
-            "headers": {"List-Unsubscribe": f"<{link}>"},
+            "headers": {
+                "List-Unsubscribe": f"<{link}>",
+                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+            },
         }
+        # Real subscribers only: test recipients have no row to suppress.
+        if _UUID.match(sub.token):
+            msg["tags"] = [{"name": TOKEN_TAG, "value": sub.token.lower()}]
         if self.reply_to:
             msg["reply_to"] = self.reply_to
         return msg
@@ -266,6 +284,11 @@ class ResendDirectMailer(NewsletterMailer):
             recipients=sent,
             failed=failed,
         )
+
+    async def audience_report(
+        self, since: Optional[datetime]
+    ) -> Optional[AudienceReport]:
+        return await asyncio.to_thread(self.subscribers.activity_since, since)
 
     async def test_connection(self) -> bool:
         ok = True

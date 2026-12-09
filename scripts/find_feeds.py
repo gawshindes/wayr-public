@@ -11,8 +11,10 @@ feed's own text), and write a candidates file in RSS_FEEDS_FILE format — one U
 line with a comment giving the evidence — plus the rejects as comments at the end.
 A human reviews it and renames it sources.txt. Never trusts a feed it did not parse.
 
-    poetry run python scripts/find_feeds.py --from-describe .cache/corpus_run6.json \
-        --newsletter neuron --out newsletters/ai-daily/sources.candidates.txt
+    poetry run python scripts/describe_newsletter.py --csv scripts/newsletter_corpus.example.csv \
+        --json .cache/describe.json
+    poetry run python scripts/find_feeds.py --from-describe .cache/describe.json \
+        --newsletter neuron --out newsletters/<slug>/sources.candidates.txt
 """
 
 from __future__ import annotations
